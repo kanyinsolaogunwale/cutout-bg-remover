@@ -116,7 +116,7 @@ const ICONS = {
     <path d="M20 11a8 8 0 1 0 2 5.3"/>
     <path d="M20 4v7h-7"/>
   </svg>`,
-  close: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+  close: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
     <path d="M6 6l12 12M18 6 6 18"/>
   </svg>`,
 };
@@ -128,6 +128,7 @@ const state = {
   progress: { stage: '', subtext: '', percent: 0 },
   error: null,
   activeModal: null,
+  pendingDeleteId: null,
 
   viewMode: 'compare', // 'compare' | 'result' | 'original'
   splitPct: 50,
@@ -185,6 +186,15 @@ function getCompositionOptions() {
   };
 }
 
+function getBackdropLabel() {
+  if (state.bgType === 'transparent') return 'Transparent';
+  if (state.bgType === 'solid') return state.bgColor.toUpperCase();
+  if (state.bgType === 'gradient') {
+    return GRADIENT_PRESETS.find((g) => g.id === state.bgGradientId)?.label || 'Gradient';
+  }
+  return 'Custom Photo';
+}
+
 /**
  * Scales the compare frame up or down proportionally so every image — whether
  * a small logo or a high-res photo — fills the full stage cleanly without distortion.
@@ -238,24 +248,173 @@ function paintStageCanvas() {
   renderComposition(canvas, item.cutoutImg, getCompositionOptions());
 }
 
+/**
+ * Keeps Original and Cutout layers strictly clipped on opposite sides of the
+ * divider in Compare mode so transparent PNGs never show shadow/cutout bleed-through.
+ */
 function updateSplitVisuals() {
+  const item = getActiveItem();
+  const canvas = document.getElementById('result-canvas');
   const originalLayer = document.getElementById('compare-original-layer');
   const handle = document.getElementById('split-handle');
   const pillLeft = document.getElementById('pill-original');
   const pillRight = document.getElementById('pill-cutout');
 
-  if (originalLayer) {
-    originalLayer.style.clipPath = `inset(0 ${100 - state.splitPct}% 0 0)`;
+  const isCompare = Boolean(item?.cutoutImg && state.viewMode === 'compare');
+  const isResult = Boolean(item?.cutoutImg && state.viewMode === 'result');
+
+  if (canvas) {
+    canvas.classList.toggle('is-hidden', !(isCompare || isResult));
+    canvas.style.clipPath = isCompare ? `inset(0 0 0 ${state.splitPct}%)` : '';
   }
+
+  if (originalLayer) {
+    const showOriginal = !item?.cutoutImg || state.viewMode === 'original' || isCompare;
+    originalLayer.classList.toggle('is-hidden', !showOriginal);
+    originalLayer.style.clipPath = isCompare ? `inset(0 ${100 - state.splitPct}% 0 0)` : '';
+  }
+
   if (handle) {
+    handle.classList.toggle('is-hidden', !isCompare);
     handle.style.left = `${state.splitPct}%`;
     handle.setAttribute('aria-valuenow', String(Math.round(state.splitPct)));
   }
+
   if (pillLeft) {
-    pillLeft.style.opacity = state.splitPct < 14 ? '0' : '1';
+    pillLeft.classList.toggle('is-hidden', !isCompare);
+    pillLeft.style.opacity = state.splitPct < 6 ? '0' : '1';
   }
   if (pillRight) {
-    pillRight.style.opacity = state.splitPct > 86 ? '0' : '1';
+    pillRight.classList.toggle('is-hidden', !isCompare);
+    pillRight.style.opacity = state.splitPct > 94 ? '0' : '1';
+  }
+}
+
+/**
+ * Surgically updates stage & inspector DOM state in-place with ZERO full-page
+ * re-rendering, preventing any screen blink or canvas flicker when toggling settings.
+ */
+function syncStudioInPlace() {
+  const item = getActiveItem();
+  if (!item) return;
+
+  const viewport = document.getElementById('stage-viewport');
+  const frame = document.getElementById('compare-frame');
+  const useCheckerboard = state.bgType === 'transparent' || state.viewMode === 'original';
+  const hasBackdrop = state.bgType !== 'transparent' && state.viewMode !== 'original';
+
+  if (viewport) {
+    viewport.classList.toggle('checkerboard', useCheckerboard);
+  }
+  if (frame) {
+    frame.classList.toggle('has-backdrop', hasBackdrop);
+  }
+
+  // Update view mode tabs
+  document.querySelectorAll('[data-view-mode]').forEach((btn) => {
+    const active = btn.dataset.viewMode === state.viewMode;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-selected', String(active));
+  });
+
+  // Repaint cutout canvas & sync compare/result/original layer clips
+  paintStageCanvas();
+  updateSplitVisuals();
+
+  // Backdrop readout & active states
+  const bgValueEl = document.getElementById('backdrop-value');
+  if (bgValueEl) bgValueEl.textContent = getBackdropLabel();
+
+  document.getElementById('swatch-transparent')?.classList.toggle(
+    'is-active',
+    state.bgType === 'transparent'
+  );
+
+  document.querySelectorAll('[data-bg-color]').forEach((btn) => {
+    btn.classList.toggle(
+      'is-active',
+      state.bgType === 'solid' && state.bgColor === btn.dataset.bgColor
+    );
+  });
+
+  const customSwatch = document.getElementById('swatch-custom-color');
+  const customInner = document.getElementById('swatch-custom-inner');
+  if (customSwatch) {
+    const isCustom =
+      state.bgType === 'solid' && !SOLID_SWATCHES.some((s) => s.color === state.bgColor);
+    customSwatch.classList.toggle('is-active', isCustom);
+  }
+  if (customInner) {
+    customInner.style.background = state.customColor;
+  }
+
+  document.querySelectorAll('[data-bg-gradient]').forEach((btn) => {
+    btn.classList.toggle(
+      'is-active',
+      state.bgType === 'gradient' && state.bgGradientId === btn.dataset.bgGradient
+    );
+  });
+
+  const backdropBtnLabel = document.getElementById('backdrop-upload-label');
+  if (backdropBtnLabel) {
+    backdropBtnLabel.textContent = state.bgImageName
+      ? `Backdrop: ${state.bgImageName.slice(0, 18)}`
+      : 'Upload backdrop photo';
+  }
+
+  // Polish controls
+  const shadowToggle = document.getElementById('toggle-shadow');
+  if (shadowToggle) shadowToggle.setAttribute('aria-checked', String(state.shadow));
+
+  const padVal = document.getElementById('padding-value');
+  if (padVal) padVal.textContent = `${state.paddingPct}%`;
+
+  // Quality selector
+  const activeQuality = QUALITY_PRESETS[state.quality] || QUALITY_PRESETS.balanced;
+  const qualityVal = document.getElementById('quality-value');
+  if (qualityVal) qualityVal.textContent = activeQuality.label;
+
+  const qualityNote = document.getElementById('quality-note');
+  if (qualityNote) qualityNote.textContent = activeQuality.note;
+
+  document.querySelectorAll('[data-quality]').forEach((btn) => {
+    const active = btn.dataset.quality === state.quality;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-checked', String(active));
+  });
+
+  const reprocessBtn = document.getElementById('btn-reprocess');
+  const reprocessLabel = document.getElementById('btn-reprocess-label');
+  const qualityDiffers = Boolean(item.cutoutImg && item.quality !== state.quality);
+  if (reprocessBtn) {
+    reprocessBtn.classList.toggle('is-hidden', !qualityDiffers);
+    reprocessBtn.disabled = state.processing;
+  }
+  if (reprocessLabel) {
+    reprocessLabel.textContent = `Apply ${activeQuality.label} quality`;
+  }
+
+  // Export section
+  const exportVal = document.getElementById('export-value');
+  if (exportVal) exportVal.textContent = state.exportFormat.toUpperCase();
+
+  document.querySelectorAll('[data-export-format]').forEach((btn) => {
+    const active = btn.dataset.exportFormat === state.exportFormat;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-checked', String(active));
+  });
+
+  const jpgNote = document.getElementById('jpg-transparency-note');
+  if (jpgNote) {
+    jpgNote.classList.toggle(
+      'is-hidden',
+      !(state.exportFormat === 'jpg' && state.bgType === 'transparent')
+    );
+  }
+
+  const downloadLabel = document.getElementById('btn-download-label');
+  if (downloadLabel) {
+    downloadLabel.textContent = `Download ${state.exportFormat.toUpperCase()}`;
   }
 }
 
@@ -382,6 +541,35 @@ function updateProgressDom() {
   if (subEl) subEl.textContent = state.progress.subtext;
 }
 
+function confirmDeleteItem(itemId) {
+  const idx = state.items.findIndex((entry) => entry.id === itemId);
+  if (idx === -1) {
+    state.pendingDeleteId = null;
+    syncModalRoot();
+    return;
+  }
+
+  const [removed] = state.items.splice(idx, 1);
+  if (removed.originalUrl) URL.revokeObjectURL(removed.originalUrl);
+  if (removed.cutoutUrl) URL.revokeObjectURL(removed.cutoutUrl);
+
+  const wasActive = state.activeId === removed.id;
+  state.pendingDeleteId = null;
+
+  if (wasActive) {
+    if (state.processing) {
+      activeRunToken++;
+      state.processing = false;
+    }
+    const nextItem = state.items[idx] || state.items[idx - 1] || null;
+    state.activeId = nextItem ? nextItem.id : null;
+    state.error = null;
+  }
+
+  render();
+  showToast('Image removed');
+}
+
 async function handlePasteButton() {
   try {
     if (!navigator.clipboard || !navigator.clipboard.read) {
@@ -443,7 +631,7 @@ async function handleBackdropFile(file) {
     state.bgImage = img;
     state.bgImageName = file.name;
     state.bgType = 'image';
-    render();
+    syncStudioInPlace();
     showToast('Applied custom backdrop');
   } catch {
     URL.revokeObjectURL(url);
@@ -570,9 +758,11 @@ function renderLanding() {
 }
 
 function renderStudio(item) {
-  const showCheckerboard = state.bgType === 'transparent' && state.viewMode !== 'original';
-  const qualityDiffers = item.cutoutImg && item.quality !== state.quality;
+  const useCheckerboard = state.bgType === 'transparent' || state.viewMode === 'original';
+  const hasBackdrop = state.bgType !== 'transparent' && state.viewMode !== 'original';
+  const qualityDiffers = Boolean(item.cutoutImg && item.quality !== state.quality);
   const activeQuality = QUALITY_PRESETS[state.quality] || QUALITY_PRESETS.balanced;
+  const isCompare = Boolean(item.cutoutImg && state.viewMode === 'compare');
 
   return `
     <section class="studio-view" aria-label="Background remover workspace">
@@ -623,43 +813,38 @@ function renderStudio(item) {
         }
 
         <div class="stage-card">
-          <div class="stage-viewport" id="stage-viewport">
-            <div class="compare-frame ${showCheckerboard ? 'checkerboard' : ''}" id="compare-frame">
-              ${
-                item.cutoutImg && state.viewMode !== 'original'
-                  ? `<canvas id="result-canvas" class="compare-canvas" aria-label="Cutout output"></canvas>`
-                  : `<img class="compare-original" src="${item.originalUrl}" alt="Original photo" />`
-              }
+          <div class="stage-viewport ${useCheckerboard ? 'checkerboard' : ''}" id="stage-viewport">
+            <span class="stage-pill stage-pill-left ${isCompare ? '' : 'is-hidden'}" id="pill-original">Original</span>
+            <span class="stage-pill stage-pill-right ${isCompare ? '' : 'is-hidden'}" id="pill-cutout">Cutout</span>
 
-              ${
-                item.cutoutImg && state.viewMode === 'compare'
-                  ? `
-                    <div
-                      class="compare-layer-original"
-                      id="compare-original-layer"
-                      style="clip-path: inset(0 ${100 - state.splitPct}% 0 0);"
-                    >
-                      <img src="${item.originalUrl}" alt="" aria-hidden="true" />
-                    </div>
-                    <span class="stage-pill stage-pill-left" id="pill-original">Original</span>
-                    <span class="stage-pill stage-pill-right" id="pill-cutout">Cutout</span>
-                    <div
-                      class="split-handle"
-                      id="split-handle"
-                      role="slider"
-                      tabindex="0"
-                      aria-label="Before and after comparison slider"
-                      aria-valuemin="0"
-                      aria-valuemax="100"
-                      aria-valuenow="${Math.round(state.splitPct)}"
-                      style="left: ${state.splitPct}%;"
-                    >
-                      <div class="split-line"></div>
-                      <div class="split-knob">${ICONS.split}</div>
-                    </div>
-                  `
-                  : ''
-              }
+            <div class="compare-frame ${hasBackdrop ? 'has-backdrop' : ''}" id="compare-frame">
+              <canvas
+                id="result-canvas"
+                class="compare-canvas ${item.cutoutImg && state.viewMode !== 'original' ? '' : 'is-hidden'}"
+                aria-label="Cutout output"
+              ></canvas>
+
+              <div
+                class="compare-layer-original ${!item.cutoutImg || state.viewMode !== 'result' ? '' : 'is-hidden'}"
+                id="compare-original-layer"
+              >
+                <img src="${item.originalUrl}" alt="Original photo" />
+              </div>
+
+              <div
+                class="split-handle ${isCompare ? '' : 'is-hidden'}"
+                id="split-handle"
+                role="slider"
+                tabindex="0"
+                aria-label="Before and after comparison slider"
+                aria-valuemin="0"
+                aria-valuemax="100"
+                aria-valuenow="${Math.round(state.splitPct)}"
+                style="left: ${state.splitPct}%;"
+              >
+                <div class="split-line"></div>
+                <div class="split-knob">${ICONS.split}</div>
+              </div>
             </div>
 
             ${
@@ -688,14 +873,25 @@ function renderStudio(item) {
           ${state.items
             .map(
               (entry) => `
-              <button
-                type="button"
-                class="history-item ${entry.id === state.activeId ? 'is-active' : ''}"
-                data-history-id="${entry.id}"
-                title="${entry.name}"
-              >
-                <img src="${entry.originalUrl}" alt="${entry.name}" />
-              </button>
+              <div class="history-item-wrap">
+                <button
+                  type="button"
+                  class="history-item ${entry.id === state.activeId ? 'is-active' : ''}"
+                  data-history-id="${entry.id}"
+                  title="${entry.name}"
+                >
+                  <img src="${entry.originalUrl}" alt="${entry.name}" />
+                </button>
+                <button
+                  type="button"
+                  class="history-delete-btn"
+                  data-delete-id="${entry.id}"
+                  title="Remove ${entry.name}"
+                  aria-label="Remove ${entry.name}"
+                >
+                  ${ICONS.close}
+                </button>
+              </div>
             `
             )
             .join('')}
@@ -715,17 +911,7 @@ function renderStudio(item) {
         <div class="inspector-section">
           <div class="section-header">
             <h2 class="section-title">Backdrop</h2>
-            <span class="section-value">
-              ${
-                state.bgType === 'transparent'
-                  ? 'Transparent'
-                  : state.bgType === 'solid'
-                    ? state.bgColor.toUpperCase()
-                    : state.bgType === 'gradient'
-                      ? (GRADIENT_PRESETS.find((g) => g.id === state.bgGradientId)?.label || 'Gradient')
-                      : 'Custom Photo'
-              }
-            </span>
+            <span class="section-value" id="backdrop-value">${getBackdropLabel()}</span>
           </div>
 
           <div class="swatch-grid">
@@ -752,6 +938,7 @@ function renderStudio(item) {
             ).join('')}
 
             <label
+              id="swatch-custom-color"
               class="swatch swatch-picker ${
                 state.bgType === 'solid' && !SOLID_SWATCHES.some((s) => s.color === state.bgColor)
                   ? 'is-active'
@@ -760,7 +947,11 @@ function renderStudio(item) {
               title="Custom color"
               aria-label="Pick custom background color"
             >
-              <span class="swatch-picker-inner" style="background: ${state.customColor};"></span>
+              <span
+                id="swatch-custom-inner"
+                class="swatch-picker-inner"
+                style="background: ${state.customColor};"
+              ></span>
               <input type="color" id="input-custom-color" value="${state.customColor}" />
             </label>
           </div>
@@ -785,7 +976,11 @@ function renderStudio(item) {
           <div class="backdrop-upload-row">
             <button type="button" class="btn btn-secondary btn-sm btn-full" id="btn-upload-backdrop">
               ${ICONS.image}
-              <span>${state.bgImageName ? `Backdrop: ${state.bgImageName.slice(0, 18)}` : 'Upload backdrop photo'}</span>
+              <span id="backdrop-upload-label">${
+                state.bgImageName
+                  ? `Backdrop: ${state.bgImageName.slice(0, 18)}`
+                  : 'Upload backdrop photo'
+              }</span>
             </button>
           </div>
         </div>
@@ -825,7 +1020,7 @@ function renderStudio(item) {
         <div class="inspector-section">
           <div class="section-header">
             <h2 class="section-title">Quality</h2>
-            <span class="section-value">${activeQuality.label}</span>
+            <span class="section-value" id="quality-value">${activeQuality.label}</span>
           </div>
 
           <div class="segmented segmented-full" role="radiogroup" aria-label="Cutout quality">
@@ -844,24 +1039,23 @@ function renderStudio(item) {
               .join('')}
           </div>
 
-          <p class="helper-note">${activeQuality.note}</p>
+          <p class="helper-note" id="quality-note">${activeQuality.note}</p>
 
-          ${
-            qualityDiffers
-              ? `<button type="button" class="btn btn-secondary btn-sm btn-full" id="btn-reprocess" ${
-                  state.processing ? 'disabled' : ''
-                }>
-                  ${ICONS.refresh}
-                  <span>Apply ${activeQuality.label} quality</span>
-                </button>`
-              : ''
-          }
+          <button
+            type="button"
+            class="btn btn-secondary btn-sm btn-full ${qualityDiffers ? '' : 'is-hidden'}"
+            id="btn-reprocess"
+            ${state.processing ? 'disabled' : ''}
+          >
+            ${ICONS.refresh}
+            <span id="btn-reprocess-label">Apply ${activeQuality.label} quality</span>
+          </button>
         </div>
 
         <div class="inspector-section">
           <div class="section-header">
             <h2 class="section-title">Export</h2>
-            <span class="section-value">${state.exportFormat.toUpperCase()}</span>
+            <span class="section-value" id="export-value">${state.exportFormat.toUpperCase()}</span>
           </div>
 
           <div class="segmented segmented-full" role="radiogroup" aria-label="Export file format">
@@ -880,11 +1074,10 @@ function renderStudio(item) {
               .join('')}
           </div>
 
-          ${
-            state.exportFormat === 'jpg' && state.bgType === 'transparent'
-              ? `<p class="helper-note">JPG does not support transparency — transparent areas export as white.</p>`
-              : ''
-          }
+          <p
+            class="helper-note ${state.exportFormat === 'jpg' && state.bgType === 'transparent' ? '' : 'is-hidden'}"
+            id="jpg-transparency-note"
+          >JPG does not support transparency — transparent areas export as white.</p>
 
           <div class="export-actions">
             <button
@@ -894,7 +1087,7 @@ function renderStudio(item) {
               ${state.processing || !item.cutoutImg ? 'disabled' : ''}
             >
               ${ICONS.download}
-              <span>Download ${state.exportFormat.toUpperCase()}</span>
+              <span id="btn-download-label">Download ${state.exportFormat.toUpperCase()}</span>
             </button>
             <button
               type="button"
@@ -976,24 +1169,79 @@ function renderFooter() {
   `;
 }
 
-function renderModal() {
-  if (!state.activeModal || !INFO_MODALS[state.activeModal]) return '';
-  const modal = INFO_MODALS[state.activeModal];
-  return `
-    <div class="modal-backdrop" id="info-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="info-modal-title">
-      <div class="modal-card">
-        <div class="modal-header">
-          <h2 class="modal-title" id="info-modal-title">${modal.title}</h2>
-          <button type="button" class="modal-close" id="info-modal-close" aria-label="Close dialog">
-            ${ICONS.close}
-          </button>
-        </div>
-        <div class="modal-body">
-          ${modal.paragraphs.map((p) => `<p>${p}</p>`).join('')}
+function renderModalMarkup() {
+  if (state.pendingDeleteId) {
+    const target = state.items.find((entry) => entry.id === state.pendingDeleteId);
+    if (!target) return '';
+    return `
+      <div class="modal-backdrop" id="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="confirm-modal-title">
+        <div class="modal-card">
+          <div class="modal-header">
+            <h2 class="modal-title" id="confirm-modal-title">Remove image?</h2>
+            <button type="button" class="modal-close" id="modal-close-btn" aria-label="Cancel">
+              ${ICONS.close}
+            </button>
+          </div>
+          <div class="modal-body">
+            <div class="confirm-preview">
+              <img class="confirm-thumb" src="${target.originalUrl}" alt="${target.name}" />
+              <span class="confirm-name">${target.name}</span>
+            </div>
+            <p>Are you sure you want to remove this image from your recent edits?</p>
+          </div>
+          <div class="modal-actions">
+            <button type="button" class="btn btn-secondary btn-sm" id="confirm-cancel-btn">Cancel</button>
+            <button type="button" class="btn btn-danger btn-sm" id="confirm-delete-btn">Remove</button>
+          </div>
         </div>
       </div>
-    </div>
-  `;
+    `;
+  }
+
+  if (state.activeModal && INFO_MODALS[state.activeModal]) {
+    const modal = INFO_MODALS[state.activeModal];
+    return `
+      <div class="modal-backdrop" id="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="info-modal-title">
+        <div class="modal-card">
+          <div class="modal-header">
+            <h2 class="modal-title" id="info-modal-title">${modal.title}</h2>
+            <button type="button" class="modal-close" id="modal-close-btn" aria-label="Close dialog">
+              ${ICONS.close}
+            </button>
+          </div>
+          <div class="modal-body">
+            ${modal.paragraphs.map((p) => `<p>${p}</p>`).join('')}
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  return '';
+}
+
+function syncModalRoot() {
+  const modalRoot = document.getElementById('modal-root');
+  if (!modalRoot) return;
+  modalRoot.innerHTML = renderModalMarkup();
+
+  const closeModal = () => {
+    state.activeModal = null;
+    state.pendingDeleteId = null;
+    syncModalRoot();
+  };
+
+  document.getElementById('modal-close-btn')?.addEventListener('click', closeModal);
+  document.getElementById('confirm-cancel-btn')?.addEventListener('click', closeModal);
+  document.getElementById('modal-backdrop')?.addEventListener('click', (e) => {
+    if (e.target.id === 'modal-backdrop') closeModal();
+  });
+
+  document.getElementById('confirm-delete-btn')?.addEventListener('click', () => {
+    if (state.pendingDeleteId) {
+      confirmDeleteItem(state.pendingDeleteId);
+    }
+  });
 }
 
 function render() {
@@ -1030,7 +1278,8 @@ function render() {
       </main>
 
       ${renderFooter()}
-      ${renderModal()}
+
+      <div id="modal-root"></div>
 
       <div class="global-drop-overlay" id="global-drop-overlay" aria-hidden="true">
         <div class="global-drop-box">
@@ -1056,17 +1305,14 @@ function render() {
   `;
 
   bindEvents();
+  syncModalRoot();
 
   if (activeItem) {
     fitStageFrame();
     observeStageViewport();
-    if (activeItem.cutoutImg && state.viewMode !== 'original') {
-      paintStageCanvas();
-      if (state.viewMode === 'compare') {
-        updateSplitVisuals();
-        attachSplitSliderEvents();
-      }
-    }
+    attachSplitSliderEvents();
+    paintStageCanvas();
+    updateSplitVisuals();
   } else if (stageResizeObserver) {
     stageResizeObserver.disconnect();
     stageResizeObserver = null;
@@ -1123,15 +1369,15 @@ function bindEvents() {
     });
   });
 
-  // View modes
+  // View modes — update in-place without blinking!
   document.querySelectorAll('[data-view-mode]').forEach((btn) => {
     btn.addEventListener('click', () => {
       state.viewMode = btn.dataset.viewMode;
-      render();
+      syncStudioInPlace();
     });
   });
 
-  // History items
+  // History items & top-right delete icons
   document.querySelectorAll('[data-history-id]').forEach((btn) => {
     btn.addEventListener('click', () => {
       if (state.processing) return;
@@ -1141,17 +1387,26 @@ function bindEvents() {
     });
   });
 
-  // Backdrop controls
+  document.querySelectorAll('[data-delete-id]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      state.activeModal = null;
+      state.pendingDeleteId = btn.dataset.deleteId;
+      syncModalRoot();
+    });
+  });
+
+  // Backdrop controls — all update in-place without blinking!
   document.querySelector('[data-bg-transparent]')?.addEventListener('click', () => {
     state.bgType = 'transparent';
-    render();
+    syncStudioInPlace();
   });
 
   document.querySelectorAll('[data-bg-color]').forEach((btn) => {
     btn.addEventListener('click', () => {
       state.bgType = 'solid';
       state.bgColor = btn.dataset.bgColor;
-      render();
+      syncStudioInPlace();
     });
   });
 
@@ -1159,20 +1414,14 @@ function bindEvents() {
     state.bgType = 'solid';
     state.bgColor = e.target.value;
     state.customColor = e.target.value;
-    paintStageCanvas();
-    const label = document.querySelector('.inspector-section .section-value');
-    if (label) label.textContent = e.target.value.toUpperCase();
-  });
-
-  document.getElementById('input-custom-color')?.addEventListener('change', () => {
-    render();
+    syncStudioInPlace();
   });
 
   document.querySelectorAll('[data-bg-gradient]').forEach((btn) => {
     btn.addEventListener('click', () => {
       state.bgType = 'gradient';
       state.bgGradientId = btn.dataset.bgGradient;
-      render();
+      syncStudioInPlace();
     });
   });
 
@@ -1180,59 +1429,46 @@ function bindEvents() {
     backdropFileInput?.click();
   });
 
-  // Polish controls
+  // Polish controls — update in-place without blinking!
   document.getElementById('toggle-shadow')?.addEventListener('click', () => {
     state.shadow = !state.shadow;
-    render();
+    syncStudioInPlace();
   });
 
   document.getElementById('range-padding')?.addEventListener('input', (e) => {
     state.paddingPct = Number(e.target.value);
-    const valEl = document.getElementById('padding-value');
-    if (valEl) valEl.textContent = `${state.paddingPct}%`;
-    paintStageCanvas();
+    syncStudioInPlace();
   });
 
-  // Quality selector
+  // Quality selector — update in-place without blinking!
   document.querySelectorAll('[data-quality]').forEach((btn) => {
     btn.addEventListener('click', () => {
       state.quality = btn.dataset.quality;
-      render();
+      syncStudioInPlace();
     });
   });
 
   document.getElementById('btn-reprocess')?.addEventListener('click', reprocessActiveItem);
   document.getElementById('btn-retry-error')?.addEventListener('click', reprocessActiveItem);
 
-  // Export controls
+  // Export controls — update in-place without blinking!
   document.querySelectorAll('[data-export-format]').forEach((btn) => {
     btn.addEventListener('click', () => {
       state.exportFormat = btn.dataset.exportFormat;
-      render();
+      syncStudioInPlace();
     });
   });
 
   document.getElementById('btn-download')?.addEventListener('click', handleDownload);
   document.getElementById('btn-copy')?.addEventListener('click', handleCopyCutout);
 
-  // Footer info modals
+  // Footer info modals — update modal root only, zero screen blink!
   document.querySelectorAll('[data-open-modal]').forEach((btn) => {
     btn.addEventListener('click', () => {
+      state.pendingDeleteId = null;
       state.activeModal = btn.dataset.openModal;
-      render();
+      syncModalRoot();
     });
-  });
-
-  document.getElementById('info-modal-close')?.addEventListener('click', () => {
-    state.activeModal = null;
-    render();
-  });
-
-  document.getElementById('info-modal-backdrop')?.addEventListener('click', (e) => {
-    if (e.target.id === 'info-modal-backdrop') {
-      state.activeModal = null;
-      render();
-    }
   });
 }
 
@@ -1288,9 +1524,10 @@ function initGlobalListeners() {
   });
 
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && state.activeModal) {
+    if (e.key === 'Escape' && (state.activeModal || state.pendingDeleteId)) {
       state.activeModal = null;
-      render();
+      state.pendingDeleteId = null;
+      syncModalRoot();
     }
   });
 }
