@@ -1,5 +1,24 @@
 import './style.css';
 import {
+  ShieldCheck,
+  ImageUp,
+  Upload,
+  ClipboardPaste,
+  Download,
+  Copy,
+  Plus,
+  ImagePlus,
+  Columns2,
+  Layers,
+  Image as ImageIcon,
+  ChevronsLeftRight,
+  RefreshCw,
+  X,
+  Trash2,
+  Pipette,
+  ArrowUpRight,
+} from 'lucide';
+import {
   QUALITY_PRESETS,
   getRecommendedQuality,
   runBackgroundRemoval,
@@ -14,6 +33,19 @@ import {
   triggerDownload,
   copyBlobToClipboard,
 } from './composer.js';
+
+function lucideSvg(iconNodes, { size = 16, strokeWidth = 1.9, className = '' } = {}) {
+  const children = iconNodes
+    .map(([tag, attrs]) => {
+      const attrStr = Object.entries(attrs)
+        .map(([k, v]) => `${k}="${v}"`)
+        .join(' ');
+      return `<${tag} ${attrStr}/>`;
+    })
+    .join('');
+  const cls = className ? ` class="${className}"` : '';
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${strokeWidth}" stroke-linecap="round" stroke-linejoin="round"${cls} aria-hidden="true">${children}</svg>`;
+}
 
 const STARTER_IMAGES = [
   {
@@ -46,44 +78,23 @@ const ICONS = {
     <rect x="13" y="13" width="13" height="13" rx="3" fill="#F6F5F0"/>
     <circle cx="19.5" cy="19.5" r="2.75" fill="#0F766E"/>
   </svg>`,
-  shield: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-    <path d="M10 2.5 4 5v4.5c0 3.7 2.5 6.8 6 8 3.5-1.2 6-4.3 6-8V5l-6-2.5Z"/>
-    <path d="m7.5 10 1.7 1.7 3.5-3.6"/>
-  </svg>`,
-  upload: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-    <path d="M12 16V4m0 0-4.5 4.5M12 4l4.5 4.5"/>
-    <path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>
-  </svg>`,
-  clipboard: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-    <rect x="8" y="2.5" width="8" height="4" rx="1.2"/>
-    <path d="M8 4.5H6a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-13a2 2 0 0 0-2-2h-2"/>
-  </svg>`,
-  download: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-    <path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5"/>
-    <path d="M4 18.5h16"/>
-  </svg>`,
-  copy: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-    <rect x="9" y="9" width="11" height="11" rx="2"/>
-    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
-  </svg>`,
-  plus: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-    <path d="M12 5v14M5 12h14"/>
-  </svg>`,
-  image: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-    <rect x="3" y="4" width="18" height="16" rx="2.5"/>
-    <circle cx="8.5" cy="9.5" r="1.5"/>
-    <path d="m21 15-4.8-4.8a1.5 1.5 0 0 0-2.1 0L6 18.5"/>
-  </svg>`,
-  split: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-    <path d="M7 6 3 10l4 4M13 6l4 4-4 4"/>
-  </svg>`,
-  refresh: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-    <path d="M20 11a8 8 0 1 0 2 5.3"/>
-    <path d="M20 4v7h-7"/>
-  </svg>`,
-  close: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
-    <path d="M6 6l12 12M18 6 6 18"/>
-  </svg>`,
+  shield: lucideSvg(ShieldCheck, { size: 14, strokeWidth: 2 }),
+  dropzone: lucideSvg(ImageUp, { size: 24, strokeWidth: 1.8 }),
+  upload: lucideSvg(Upload, { size: 16, strokeWidth: 2 }),
+  clipboard: lucideSvg(ClipboardPaste, { size: 16, strokeWidth: 1.9 }),
+  download: lucideSvg(Download, { size: 16, strokeWidth: 2 }),
+  copy: lucideSvg(Copy, { size: 16, strokeWidth: 1.9 }),
+  plus: lucideSvg(Plus, { size: 16, strokeWidth: 2.1 }),
+  imageAdd: lucideSvg(ImagePlus, { size: 16, strokeWidth: 1.9 }),
+  compare: lucideSvg(Columns2, { size: 14, strokeWidth: 2 }),
+  result: lucideSvg(Layers, { size: 14, strokeWidth: 2 }),
+  original: lucideSvg(ImageIcon, { size: 14, strokeWidth: 2 }),
+  split: lucideSvg(ChevronsLeftRight, { size: 16, strokeWidth: 2.1 }),
+  refresh: lucideSvg(RefreshCw, { size: 15, strokeWidth: 2 }),
+  close: lucideSvg(X, { size: 15, strokeWidth: 2.2 }),
+  trash: lucideSvg(Trash2, { size: 15, strokeWidth: 2 }),
+  pipette: lucideSvg(Pipette, { size: 13, strokeWidth: 2.1 }),
+  external: lucideSvg(ArrowUpRight, { size: 13, strokeWidth: 2 }),
 };
 
 const state = {
@@ -537,7 +548,7 @@ function confirmDeleteItem(itemId) {
 async function handlePasteButton() {
   try {
     if (!navigator.clipboard || !navigator.clipboard.read) {
-      showToast('Press Ctrl+V / ⌘V to paste an image');
+      showToast('Press Ctrl+V or Cmd+V to paste an image');
       return;
     }
     const clipboardItems = await navigator.clipboard.read();
@@ -552,7 +563,7 @@ async function handlePasteButton() {
     }
     showToast('No image found in clipboard');
   } catch {
-    showToast('Press Ctrl+V / ⌘V anywhere to paste an image');
+    showToast('Press Ctrl+V or Cmd+V anywhere to paste an image');
   }
 }
 
@@ -583,7 +594,7 @@ async function handleCopyCutout() {
     await copyBlobToClipboard(blob);
     showToast('Copied image to clipboard');
   } catch {
-    showToast('Clipboard copy unavailable — use Download instead');
+    showToast('Clipboard copy is unavailable. Use Download instead.');
   }
 }
 
@@ -669,7 +680,7 @@ function renderLanding() {
 
       <div class="dropzone-card" id="dropzone-card">
         <div class="dropzone-inner" id="dropzone-area">
-          <div class="dropzone-icon">${ICONS.upload}</div>
+          <div class="dropzone-icon">${ICONS.dropzone}</div>
           <div class="dropzone-copy">
             <div class="dropzone-heading">Drop an image here, or choose from your device</div>
             <div class="dropzone-hint">Works with photos, products, portraits, logos, and screenshots</div>
@@ -740,7 +751,7 @@ function renderStudio(item) {
               data-view-mode="compare"
               role="tab"
               aria-selected="${state.viewMode === 'compare'}"
-            >Compare</button>
+            >${ICONS.compare}<span>Compare</span></button>
             <button
               type="button"
               class="segmented-btn ${state.viewMode === 'result' ? 'is-active' : ''}"
@@ -748,7 +759,7 @@ function renderStudio(item) {
               data-view-mode="result"
               role="tab"
               aria-selected="${state.viewMode === 'result'}"
-            >Result</button>
+            >${ICONS.result}<span>Result</span></button>
             <button
               type="button"
               class="segmented-btn ${state.viewMode === 'original' ? 'is-active' : ''}"
@@ -756,7 +767,7 @@ function renderStudio(item) {
               data-view-mode="original"
               role="tab"
               aria-selected="${state.viewMode === 'original'}"
-            >Original</button>
+            >${ICONS.original}<span>Original</span></button>
           </div>
 
           <div class="stage-meta">
@@ -915,7 +926,7 @@ function renderStudio(item) {
                 id="swatch-custom-inner"
                 class="swatch-picker-inner"
                 style="background: ${state.customColor};"
-              ></span>
+              >${ICONS.pipette}</span>
               <input type="color" id="input-custom-color" value="${state.customColor}" />
             </label>
           </div>
@@ -939,7 +950,7 @@ function renderStudio(item) {
 
           <div class="backdrop-upload-row">
             <button type="button" class="btn btn-secondary btn-sm btn-full" id="btn-upload-backdrop">
-              ${ICONS.image}
+              ${ICONS.imageAdd}
               <span id="backdrop-upload-label">${
                 state.bgImageName
                   ? `Backdrop: ${state.bgImageName.slice(0, 18)}`
@@ -1041,7 +1052,7 @@ function renderStudio(item) {
           <p
             class="helper-note ${state.exportFormat === 'jpg' && state.bgType === 'transparent' ? '' : 'is-hidden'}"
             id="jpg-transparency-note"
-          >JPG does not support transparency — transparent areas export as white.</p>
+          >JPG does not support transparency. Transparent areas will export as white.</p>
 
           <div class="export-actions">
             <button
@@ -1080,7 +1091,7 @@ function renderFooter() {
             <span>Cutout</span>
           </a>
           <p class="footer-tagline">
-            Private browser-based background removal — your images never leave your device.
+            Private browser-based background removal. Your images never leave your device.
           </p>
         </div>
 
@@ -1101,7 +1112,10 @@ function renderFooter() {
             rel="noopener noreferrer"
             class="footer-credit-link"
             id="footer-creator-link"
-          >Kanyinsola Ogunwale</a>
+          >
+            <span>Kanyinsola Ogunwale</span>
+            ${ICONS.external}
+          </a>
         </span>
       </div>
     </footer>
@@ -1131,7 +1145,10 @@ function renderModalMarkup() {
         </div>
         <div class="modal-actions">
           <button type="button" class="btn btn-secondary btn-sm" id="confirm-cancel-btn">Cancel</button>
-          <button type="button" class="btn btn-danger btn-sm" id="confirm-delete-btn">Remove</button>
+          <button type="button" class="btn btn-danger btn-sm" id="confirm-delete-btn">
+            ${ICONS.trash}
+            <span>Remove</span>
+          </button>
         </div>
       </div>
     </div>
@@ -1200,7 +1217,7 @@ function render() {
 
       <div class="global-drop-overlay" id="global-drop-overlay" aria-hidden="true">
         <div class="global-drop-box">
-          <div class="dropzone-icon">${ICONS.upload}</div>
+          <div class="dropzone-icon">${ICONS.dropzone}</div>
           <strong>Drop image to remove background</strong>
           <span>Processed privately in your browser</span>
         </div>

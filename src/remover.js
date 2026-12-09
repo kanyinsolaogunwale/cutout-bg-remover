@@ -5,7 +5,7 @@ export const QUALITY_PRESETS = {
     id: 'fast',
     label: 'Fast',
     model: 'isnet_quint8',
-    note: 'Quick turnaround — ideal for mobile devices and everyday edits.',
+    note: 'Quick turnaround. Ideal for mobile devices and everyday edits.',
   },
   balanced: {
     id: 'balanced',

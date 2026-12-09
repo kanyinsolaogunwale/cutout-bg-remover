@@ -493,12 +493,22 @@ img {
 
 .segmented-btn {
   height: 30px;
-  padding: 0 12px;
+  padding: 0 11px;
   border-radius: 7px;
   font-size: 13px;
   font-weight: 600;
   color: var(--ink-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   transition: background-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.segmented-btn svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
 }
 
 .segmented-btn:hover:not(.is-active) {
@@ -996,14 +1006,22 @@ img {
 }
 
 .swatch-picker-inner {
-  width: 58%;
-  height: 58%;
+  width: 64%;
+  height: 64%;
   border-radius: 50%;
   background: var(--bg-surface);
+  color: var(--ink-primary);
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
+}
+
+.swatch-picker-inner svg {
+  width: 12px;
+  height: 12px;
+  color: #ffffff;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.45));
 }
 
 .swatch-picker input[type='color'] {
@@ -1362,12 +1380,21 @@ input[type='range']::-moz-range-thumb {
 }
 
 .footer-credit-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
   color: var(--ink-primary);
   font-weight: 600;
   text-decoration: underline;
   text-decoration-color: rgba(21, 21, 19, 0.28);
   text-underline-offset: 3px;
   transition: color 0.15s ease, text-decoration-color 0.15s ease;
+}
+
+.footer-credit-link svg {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
 }
 
 .footer-credit-link:hover {
