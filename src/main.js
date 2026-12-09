@@ -39,41 +39,6 @@ const STARTER_IMAGES = [
   },
 ];
 
-const INFO_MODALS = {
-  'how-it-works': {
-    title: 'How Cutout Works',
-    paragraphs: [
-      '<strong>Private browser processing:</strong> Cutout runs background segmentation directly inside your browser using WebAssembly. Your photos are never sent to an external server.',
-      '<strong>Three simple steps:</strong> Upload, drop, or paste any PNG, JPG, or WebP image. Preview the cutout with the before/after comparison slider, customize the backdrop or drop shadow if needed, and export in PNG, WebP, or JPG.',
-      '<strong>Tips for best results:</strong> Use well-lit images with a clear foreground subject. Switch to <strong>High</strong> quality for intricate outlines like fine hair or fur, or <strong>Fast</strong> for quick edits on mobile.',
-    ],
-  },
-  privacy: {
-    title: 'Privacy Policy',
-    paragraphs: [
-      '<strong>Zero image uploads:</strong> Every image you select, drop, or paste is processed strictly in your browser memory. Cutout never uploads, stores, inspects, or shares your photos.',
-      '<strong>No accounts or tracking:</strong> You do not need to sign up or log in. Cutout does not set advertising cookies or collect personal information.',
-      '<strong>Local caching:</strong> The first time you remove a background, your browser downloads and caches the segmentation engine locally so future edits start faster and stay private.',
-    ],
-  },
-  terms: {
-    title: 'Terms of Use',
-    paragraphs: [
-      '<strong>Your content belongs to you:</strong> You retain 100% ownership and full rights to every image you edit and export with Cutout, including for personal and commercial use.',
-      '<strong>Responsible use:</strong> You are responsible for ensuring you have the necessary rights to edit any images you load into the tool.',
-      '<strong>Service availability:</strong> Cutout is provided "as is" without warranties of any kind. Always keep backups of your original files.',
-    ],
-  },
-  devices: {
-    title: 'Supported Devices & Formats',
-    paragraphs: [
-      '<strong>Cross-device compatibility:</strong> Cutout works in modern browsers across Windows, macOS, Linux, iOS (Safari), and Android (Chrome).',
-      '<strong>Input formats:</strong> PNG, JPG/JPEG, and WebP — via file picker, drag-and-drop, mobile photo library, or clipboard paste (Ctrl/⌘ + V).',
-      '<strong>Export formats:</strong> Full-resolution transparent PNG, lightweight WebP, and high-quality JPG with your chosen studio backdrop.',
-    ],
-  },
-};
-
 const ICONS = {
   brand: `<svg class="brand-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true">
     <rect width="32" height="32" rx="8" fill="#151513"/>
@@ -127,7 +92,6 @@ const state = {
   processing: false,
   progress: { stage: '', subtext: '', percent: 0 },
   error: null,
-  activeModal: null,
   pendingDeleteId: null,
 
   viewMode: 'compare', // 'compare' | 'result' | 'original'
@@ -1109,115 +1073,69 @@ function renderFooter() {
   const year = new Date().getFullYear();
   return `
     <footer class="site-footer" id="site-footer">
-      <div class="footer-inner">
-        <div class="footer-brand-col">
-          <a href="#" class="brand" id="footer-brand-home" aria-label="Cutout Home">
+      <div class="footer-main">
+        <div class="footer-brand-block">
+          <a href="/" class="brand" id="footer-brand-home" aria-label="Cutout Home">
             ${ICONS.brand}
             <span>Cutout</span>
           </a>
           <p class="footer-tagline">
-            Precision background removal that runs privately right in your browser — no sign-up required, no watermarks, and no server uploads.
+            Private browser-based background removal — your images never leave your device.
           </p>
-          <div class="footer-badge">
-            ${ICONS.shield}
-            <span>Zero uploads · Processed on your device</span>
-          </div>
         </div>
 
-        <div>
-          <h3 class="footer-col-title">Capabilities</h3>
-          <ul class="footer-list">
-            <li>Input: PNG, JPG, WebP</li>
-            <li>Export: PNG, WebP, JPG</li>
-            <li>Custom backdrops &amp; studio shadows</li>
-            <li>Paste anywhere with Ctrl / ⌘ + V</li>
-          </ul>
-        </div>
-
-        <div>
-          <h3 class="footer-col-title">Information</h3>
-          <ul class="footer-list">
-            <li>
-              <button type="button" class="footer-link" id="footer-link-how" data-open-modal="how-it-works">
-                How It Works
-              </button>
-            </li>
-            <li>
-              <button type="button" class="footer-link" id="footer-link-devices" data-open-modal="devices">
-                Supported Devices &amp; Formats
-              </button>
-            </li>
-            <li>
-              <button type="button" class="footer-link" id="footer-link-privacy" data-open-modal="privacy">
-                Privacy Policy
-              </button>
-            </li>
-            <li>
-              <button type="button" class="footer-link" id="footer-link-terms" data-open-modal="terms">
-                Terms of Use
-              </button>
-            </li>
-          </ul>
-        </div>
+        <nav class="footer-nav" aria-label="Footer navigation">
+          <a href="/how-it-works" class="footer-link" id="footer-link-how">How It Works</a>
+          <a href="/privacy" class="footer-link" id="footer-link-privacy">Privacy Policy</a>
+          <a href="/terms" class="footer-link" id="footer-link-terms">Terms of Use</a>
+        </nav>
       </div>
 
       <div class="footer-bottom">
         <span>© ${year} Cutout. All rights reserved.</span>
-        <span>Your photos remain on your device and are never uploaded or stored.</span>
+        <span class="footer-credit">
+          Built by
+          <a
+            href="https://kanyinsolaogunwale.vercel.app/"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="footer-credit-link"
+            id="footer-creator-link"
+          >Kanyinsola Ogunwale</a>
+        </span>
       </div>
     </footer>
   `;
 }
 
 function renderModalMarkup() {
-  if (state.pendingDeleteId) {
-    const target = state.items.find((entry) => entry.id === state.pendingDeleteId);
-    if (!target) return '';
-    return `
-      <div class="modal-backdrop" id="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="confirm-modal-title">
-        <div class="modal-card">
-          <div class="modal-header">
-            <h2 class="modal-title" id="confirm-modal-title">Remove image?</h2>
-            <button type="button" class="modal-close" id="modal-close-btn" aria-label="Cancel">
-              ${ICONS.close}
-            </button>
+  if (!state.pendingDeleteId) return '';
+  const target = state.items.find((entry) => entry.id === state.pendingDeleteId);
+  if (!target) return '';
+
+  return `
+    <div class="modal-backdrop" id="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="confirm-modal-title">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h2 class="modal-title" id="confirm-modal-title">Remove image?</h2>
+          <button type="button" class="modal-close" id="modal-close-btn" aria-label="Cancel">
+            ${ICONS.close}
+          </button>
+        </div>
+        <div class="modal-body">
+          <div class="confirm-preview">
+            <img class="confirm-thumb" src="${target.originalUrl}" alt="${target.name}" />
+            <span class="confirm-name">${target.name}</span>
           </div>
-          <div class="modal-body">
-            <div class="confirm-preview">
-              <img class="confirm-thumb" src="${target.originalUrl}" alt="${target.name}" />
-              <span class="confirm-name">${target.name}</span>
-            </div>
-            <p>Are you sure you want to remove this image from your recent edits?</p>
-          </div>
-          <div class="modal-actions">
-            <button type="button" class="btn btn-secondary btn-sm" id="confirm-cancel-btn">Cancel</button>
-            <button type="button" class="btn btn-danger btn-sm" id="confirm-delete-btn">Remove</button>
-          </div>
+          <p>Are you sure you want to remove this image from your recent edits?</p>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary btn-sm" id="confirm-cancel-btn">Cancel</button>
+          <button type="button" class="btn btn-danger btn-sm" id="confirm-delete-btn">Remove</button>
         </div>
       </div>
-    `;
-  }
-
-  if (state.activeModal && INFO_MODALS[state.activeModal]) {
-    const modal = INFO_MODALS[state.activeModal];
-    return `
-      <div class="modal-backdrop" id="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="info-modal-title">
-        <div class="modal-card">
-          <div class="modal-header">
-            <h2 class="modal-title" id="info-modal-title">${modal.title}</h2>
-            <button type="button" class="modal-close" id="modal-close-btn" aria-label="Close dialog">
-              ${ICONS.close}
-            </button>
-          </div>
-          <div class="modal-body">
-            ${modal.paragraphs.map((p) => `<p>${p}</p>`).join('')}
-          </div>
-        </div>
-      </div>
-    `;
-  }
-
-  return '';
+    </div>
+  `;
 }
 
 function syncModalRoot() {
@@ -1226,7 +1144,6 @@ function syncModalRoot() {
   modalRoot.innerHTML = renderModalMarkup();
 
   const closeModal = () => {
-    state.activeModal = null;
     state.pendingDeleteId = null;
     syncModalRoot();
   };
@@ -1390,7 +1307,6 @@ function bindEvents() {
   document.querySelectorAll('[data-delete-id]').forEach((btn) => {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
-      state.activeModal = null;
       state.pendingDeleteId = btn.dataset.deleteId;
       syncModalRoot();
     });
@@ -1461,15 +1377,6 @@ function bindEvents() {
 
   document.getElementById('btn-download')?.addEventListener('click', handleDownload);
   document.getElementById('btn-copy')?.addEventListener('click', handleCopyCutout);
-
-  // Footer info modals — update modal root only, zero screen blink!
-  document.querySelectorAll('[data-open-modal]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      state.pendingDeleteId = null;
-      state.activeModal = btn.dataset.openModal;
-      syncModalRoot();
-    });
-  });
 }
 
 // Global Drag & Drop + Clipboard Paste + Escape Key
@@ -1524,8 +1431,7 @@ function initGlobalListeners() {
   });
 
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && (state.activeModal || state.pendingDeleteId)) {
-      state.activeModal = null;
+    if (e.key === 'Escape' && state.pendingDeleteId) {
       state.pendingDeleteId = null;
       syncModalRoot();
     }

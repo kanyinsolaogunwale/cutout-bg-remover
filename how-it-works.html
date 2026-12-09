@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Cutout</title>
+    <meta
+      name="description"
+      content="Learn how Cutout removes image backgrounds privately right in your browser on any device."
+    />
+    <meta name="theme-color" content="#F6F5F0" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Cutout" />
+    <meta property="og:title" content="Cutout — How It Works" />
+    <meta
+      property="og:description"
+      content="Learn how Cutout removes image backgrounds privately right in your browser on any device."
+    />
+    <meta property="og:image" content="https://cutout-bg-remover-ten.vercel.app/og-image.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <div class="topbar-inner">
+          <a href="/" class="brand" aria-label="Cutout Home">
+            <svg class="brand-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+              <rect width="32" height="32" rx="8" fill="#151513" />
+              <rect x="6" y="6" width="12" height="12" rx="2.5" stroke="#F6F5F0" stroke-width="1.8" stroke-dasharray="2.5 2" />
+              <rect x="13" y="13" width="13" height="13" rx="3" fill="#F6F5F0" />
+              <circle cx="19.5" cy="19.5" r="2.75" fill="#0F766E" />
+            </svg>
+            <span>Cutout</span>
+          </a>
+          <div class="topbar-right">
+            <a href="/" class="btn btn-secondary btn-sm">← Back to Cutout</a>
+          </div>
+        </div>
+      </header>
+
+      <main class="main-content">
+        <article class="doc-page">
+          <h1 class="doc-title">How It Works</h1>
+          <p class="doc-lead">
+            Cutout removes image backgrounds directly inside your web browser using on-device segmentation — no uploads, no queues, and no watermarks.
+          </p>
+
+          <section class="doc-section">
+            <h2>1. Add any image</h2>
+            <p>
+              Drop a photo onto the page, choose one from your device or photo library, or paste straight from your clipboard with <code>Ctrl + V</code> / <code>⌘ + V</code>. Cutout supports PNG, JPG, and WebP images across desktop, iOS, and Android browsers.
+            </p>
+          </section>
+
+          <section class="doc-section">
+            <h2>2. On-device background removal</h2>
+            <p>
+              Segmentation runs locally in your browser via WebAssembly. The first edit caches the cutout engine on your device so subsequent edits finish in seconds. Cutout detects outer edges and preserves enclosed interior details so objects stay intact.
+            </p>
+          </section>
+
+          <section class="doc-section">
+            <h2>3. Customize &amp; export</h2>
+            <p>
+              Inspect your result with the before/after comparison slider, then download a full-resolution transparent PNG or switch to WebP or JPG. You can also place your cutout on a solid color, studio gradient, or custom backdrop photo, add a soft studio shadow, or copy it straight to your clipboard.
+            </p>
+          </section>
+
+          <section class="doc-section">
+            <h2>Tips for the sharpest results</h2>
+            <p>
+              Use well-lit images with clear separation between the subject and background. Choose <strong>Fast</strong> for quick edits on mobile, <strong>Balanced</strong> for everyday work, or <strong>High</strong> for fine hair, fur, and complex edges.
+            </p>
+          </section>
+        </article>
+      </main>
+
+      <footer class="site-footer" id="site-footer">
+        <div class="footer-main">
+          <div class="footer-brand-block">
+            <a href="/" class="brand" aria-label="Cutout Home">
+              <svg class="brand-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+                <rect width="32" height="32" rx="8" fill="#151513" />
+                <rect x="6" y="6" width="12" height="12" rx="2.5" stroke="#F6F5F0" stroke-width="1.8" stroke-dasharray="2.5 2" />
+                <rect x="13" y="13" width="13" height="13" rx="3" fill="#F6F5F0" />
+                <circle cx="19.5" cy="19.5" r="2.75" fill="#0F766E" />
+              </svg>
+              <span>Cutout</span>
+            </a>
+            <p class="footer-tagline">
+              Private browser-based background removal — your images never leave your device.
+            </p>
+          </div>
+
+          <nav class="footer-nav" aria-label="Footer navigation">
+            <a href="/how-it-works" class="footer-link is-current">How It Works</a>
+            <a href="/privacy" class="footer-link">Privacy Policy</a>
+            <a href="/terms" class="footer-link">Terms of Use</a>
+          </nav>
+        </div>
+
+        <div class="footer-bottom">
+          <span>© 2026 Cutout. All rights reserved.</span>
+          <span class="footer-credit">
+            Built by
+            <a
+              href="https://kanyinsolaogunwale.vercel.app/"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="footer-credit-link"
+            >Kanyinsola Ogunwale</a>
+          </span>
+        </div>
+      </footer>
+    </div>
+  </body>
+</html>
