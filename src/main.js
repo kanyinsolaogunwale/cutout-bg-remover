@@ -15,7 +15,7 @@ import {
   copyBlobToClipboard,
 } from './composer.js';
 
-const SAMPLES = [
+const STARTER_IMAGES = [
   {
     id: 'sneaker',
     name: 'Sneaker',
@@ -26,18 +26,53 @@ const SAMPLES = [
   {
     id: 'dog',
     name: 'Golden Retriever',
-    tag: 'Fur & Portrait',
+    tag: 'Portrait',
     src: '/samples/dog.jpg',
     filename: 'golden-retriever.jpg',
   },
   {
     id: 'mug',
     name: 'Ceramic Mug',
-    tag: 'Object',
+    tag: 'Still life',
     src: '/samples/mug.jpg',
     filename: 'ceramic-mug.jpg',
   },
 ];
+
+const INFO_MODALS = {
+  'how-it-works': {
+    title: 'How Cutout Works',
+    paragraphs: [
+      '<strong>Private browser processing:</strong> Cutout runs background segmentation directly inside your browser using WebAssembly. Your photos are never sent to an external server.',
+      '<strong>Three simple steps:</strong> Upload, drop, or paste any PNG, JPG, or WebP image. Preview the cutout with the before/after comparison slider, customize the backdrop or drop shadow if needed, and export in PNG, WebP, or JPG.',
+      '<strong>Tips for best results:</strong> Use well-lit images with a clear foreground subject. Switch to <strong>High</strong> quality for intricate outlines like fine hair or fur, or <strong>Fast</strong> for quick edits on mobile.',
+    ],
+  },
+  privacy: {
+    title: 'Privacy Policy',
+    paragraphs: [
+      '<strong>Zero image uploads:</strong> Every image you select, drop, or paste is processed strictly in your browser memory. Cutout never uploads, stores, inspects, or shares your photos.',
+      '<strong>No accounts or tracking:</strong> You do not need to sign up or log in. Cutout does not set advertising cookies or collect personal information.',
+      '<strong>Local caching:</strong> The first time you remove a background, your browser downloads and caches the segmentation engine locally so future edits start faster and stay private.',
+    ],
+  },
+  terms: {
+    title: 'Terms of Use',
+    paragraphs: [
+      '<strong>Your content belongs to you:</strong> You retain 100% ownership and full rights to every image you edit and export with Cutout, including for personal and commercial use.',
+      '<strong>Responsible use:</strong> You are responsible for ensuring you have the necessary rights to edit any images you load into the tool.',
+      '<strong>Service availability:</strong> Cutout is provided "as is" without warranties of any kind. Always keep backups of your original files.',
+    ],
+  },
+  devices: {
+    title: 'Supported Devices & Formats',
+    paragraphs: [
+      '<strong>Cross-device compatibility:</strong> Cutout works in modern browsers across Windows, macOS, Linux, iOS (Safari), and Android (Chrome).',
+      '<strong>Input formats:</strong> PNG, JPG/JPEG, and WebP — via file picker, drag-and-drop, mobile photo library, or clipboard paste (Ctrl/⌘ + V).',
+      '<strong>Export formats:</strong> Full-resolution transparent PNG, lightweight WebP, and high-quality JPG with your chosen studio backdrop.',
+    ],
+  },
+};
 
 const ICONS = {
   brand: `<svg class="brand-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true">
@@ -81,14 +116,18 @@ const ICONS = {
     <path d="M20 11a8 8 0 1 0 2 5.3"/>
     <path d="M20 4v7h-7"/>
   </svg>`,
+  close: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+    <path d="M6 6l12 12M18 6 6 18"/>
+  </svg>`,
 };
 
 const state = {
-  items: [], // { id, name, originalUrl, sourceBlob, cutoutUrl, cutoutImg, width, height, elapsedMs, quality }
+  items: [], // { id, name, originalUrl, sourceBlob, cutoutUrl, cutoutImg, width, height, quality }
   activeId: null,
   processing: false,
   progress: { stage: '', subtext: '', percent: 0 },
   error: null,
+  activeModal: null,
 
   viewMode: 'compare', // 'compare' | 'result' | 'original'
   splitPct: 50,
@@ -109,6 +148,7 @@ const state = {
 let activeRunToken = 0;
 let toastTimer = null;
 let dragDepth = 0;
+let stageResizeObserver = null;
 
 const appRoot = document.querySelector('#app');
 
@@ -134,11 +174,6 @@ function showToast(message) {
   }, 2400);
 }
 
-function formatDuration(ms) {
-  if (!ms) return '';
-  return ms < 1000 ? `${ms}ms` : `${(ms / 1000).toFixed(1)}s`;
-}
-
 function getCompositionOptions() {
   return {
     bgType: state.bgType,
@@ -148,6 +183,52 @@ function getCompositionOptions() {
     shadow: state.shadow,
     paddingPct: state.paddingPct,
   };
+}
+
+/**
+ * Scales the compare frame up or down proportionally so every image — whether
+ * a small logo or a high-res photo — fills the full stage cleanly without distortion.
+ */
+function fitStageFrame() {
+  const viewport = document.getElementById('stage-viewport');
+  const frame = document.getElementById('compare-frame');
+  const item = getActiveItem();
+  if (!viewport || !frame || !item || !item.width || !item.height) return;
+
+  const boxW = viewport.clientWidth;
+  const boxH = viewport.clientHeight;
+  if (!boxW || !boxH) return;
+
+  const imgRatio = item.width / item.height;
+  const boxRatio = boxW / boxH;
+
+  let frameW;
+  let frameH;
+
+  if (boxRatio > imgRatio) {
+    frameH = boxH;
+    frameW = Math.round(boxH * imgRatio);
+  } else {
+    frameW = boxW;
+    frameH = Math.round(boxW / imgRatio);
+  }
+
+  frame.style.width = `${Math.max(1, frameW)}px`;
+  frame.style.height = `${Math.max(1, frameH)}px`;
+}
+
+function observeStageViewport() {
+  if (stageResizeObserver) {
+    stageResizeObserver.disconnect();
+    stageResizeObserver = null;
+  }
+  const viewport = document.getElementById('stage-viewport');
+  if (!viewport || typeof ResizeObserver === 'undefined') return;
+
+  stageResizeObserver = new ResizeObserver(() => {
+    fitStageFrame();
+  });
+  stageResizeObserver.observe(viewport);
 }
 
 function paintStageCanvas() {
@@ -221,7 +302,6 @@ async function processSource(source, name = 'photo.png') {
     cutoutImg: null,
     width,
     height,
-    elapsedMs: 0,
     quality: state.quality,
   };
 
@@ -232,7 +312,7 @@ async function processSource(source, name = 'photo.png') {
   state.splitPct = 50;
   state.progress = {
     stage: 'Preparing image…',
-    subtext: 'Running locally on your device',
+    subtext: 'Processing privately on your device',
     percent: 4,
   };
   render();
@@ -261,7 +341,6 @@ async function runRemovalForItem(item, runToken) {
     item.cutoutImg = cutoutImg;
     item.width = cutoutImg.naturalWidth || item.width;
     item.height = cutoutImg.naturalHeight || item.height;
-    item.elapsedMs = result.elapsedMs;
     item.quality = result.quality;
 
     state.processing = false;
@@ -272,7 +351,7 @@ async function runRemovalForItem(item, runToken) {
     console.error('Background removal error:', err);
     state.processing = false;
     state.error =
-      'Background removal failed. Check your connection if this is your first run (to download the AI model), then retry.';
+      'Unable to process this image right now. Please check your connection and try again.';
     render();
   }
 }
@@ -284,8 +363,8 @@ async function reprocessActiveItem() {
   state.processing = true;
   state.error = null;
   state.progress = {
-    stage: 'Re-processing with selected quality…',
-    subtext: 'Running locally on your device',
+    stage: 'Updating cutout quality…',
+    subtext: 'Processing privately on your device',
     percent: 6,
   };
   render();
@@ -425,7 +504,7 @@ function renderLanding() {
     <section class="landing-view" aria-label="Upload an image">
       <h1 class="hero-title">Remove image backgrounds.</h1>
       <p class="hero-subtitle">
-        Instant, studio-clean cutouts running privately in your browser on phone, tablet, or desktop.
+        Instant, studio-clean cutouts processed privately in your browser on phone, tablet, or desktop.
       </p>
 
       ${
@@ -453,27 +532,27 @@ function renderLanding() {
               <span>Paste image</span>
             </button>
           </div>
-          <div class="dropzone-meta">PNG · JPG · WebP · Processed locally on-device</div>
+          <div class="dropzone-meta">PNG · JPG · WebP · Instant transparent cutouts</div>
         </div>
       </div>
 
       <div class="samples-section">
-        <div class="samples-label">Or try a sample</div>
+        <div class="samples-label">No image handy? Try one of these</div>
         <div class="samples-grid">
-          ${SAMPLES.map(
-            (sample) => `
+          ${STARTER_IMAGES.map(
+            (photo) => `
             <button
               type="button"
               class="sample-card"
-              id="sample-${sample.id}"
-              data-sample-id="${sample.id}"
+              id="starter-${photo.id}"
+              data-starter-id="${photo.id}"
             >
               <div class="sample-thumb-wrap">
-                <img class="sample-thumb" src="${sample.src}" alt="${sample.name} sample photo" loading="eager" />
+                <img class="sample-thumb" src="${photo.src}" alt="${photo.name}" loading="eager" />
               </div>
               <div class="sample-caption">
-                <span class="sample-name">${sample.name}</span>
-                <span class="sample-tag">${sample.tag}</span>
+                <span class="sample-name">${photo.name}</span>
+                <span class="sample-tag">${photo.tag}</span>
               </div>
             </button>
           `
@@ -499,7 +578,7 @@ function renderStudio(item) {
     <section class="studio-view" aria-label="Background remover workspace">
       <div class="stage-column">
         <div class="stage-toolbar">
-          <div class="segmented" role="tablist" aria-label="Preview mode">
+          <div class="segmented" role="tablist" aria-label="View mode">
             <button
               type="button"
               class="segmented-btn ${state.viewMode === 'compare' ? 'is-active' : ''}"
@@ -527,8 +606,7 @@ function renderStudio(item) {
           </div>
 
           <div class="stage-meta">
-            ${item.width && item.height ? `<span>${item.width} × ${item.height}</span>` : ''}
-            ${item.elapsedMs ? `<span>· ${formatDuration(item.elapsedMs)}</span>` : ''}
+            ${item.width && item.height ? `<span>${item.width} × ${item.height} px</span>` : ''}
           </div>
         </div>
 
@@ -538,18 +616,18 @@ function renderStudio(item) {
                 <span>${state.error}</span>
                 <button type="button" class="btn btn-secondary btn-sm" id="btn-retry-error">
                   ${ICONS.refresh}
-                  <span>Retry</span>
+                  <span>Try again</span>
                 </button>
               </div>`
             : ''
         }
 
         <div class="stage-card">
-          <div class="stage-viewport ${showCheckerboard ? 'checkerboard' : ''}">
-            <div class="compare-frame" id="compare-frame">
+          <div class="stage-viewport" id="stage-viewport">
+            <div class="compare-frame ${showCheckerboard ? 'checkerboard' : ''}" id="compare-frame">
               ${
                 item.cutoutImg && state.viewMode !== 'original'
-                  ? `<canvas id="result-canvas" class="compare-canvas" aria-label="Cutout preview"></canvas>`
+                  ? `<canvas id="result-canvas" class="compare-canvas" aria-label="Cutout output"></canvas>`
                   : `<img class="compare-original" src="${item.originalUrl}" alt="Original photo" />`
               }
 
@@ -606,7 +684,7 @@ function renderStudio(item) {
           </div>
         </div>
 
-        <div class="history-strip" aria-label="Recent session images">
+        <div class="history-strip" aria-label="Recent edits">
           ${state.items
             .map(
               (entry) => `
@@ -746,11 +824,11 @@ function renderStudio(item) {
 
         <div class="inspector-section">
           <div class="section-header">
-            <h2 class="section-title">AI Model</h2>
+            <h2 class="section-title">Quality</h2>
             <span class="section-value">${activeQuality.label}</span>
           </div>
 
-          <div class="segmented segmented-full" role="radiogroup" aria-label="AI model quality">
+          <div class="segmented segmented-full" role="radiogroup" aria-label="Cutout quality">
             ${Object.values(QUALITY_PRESETS)
               .map(
                 (preset) => `
@@ -774,7 +852,7 @@ function renderStudio(item) {
                   state.processing ? 'disabled' : ''
                 }>
                   ${ICONS.refresh}
-                  <span>Re-run with ${activeQuality.label} model</span>
+                  <span>Apply ${activeQuality.label} quality</span>
                 </button>`
               : ''
           }
@@ -834,6 +912,90 @@ function renderStudio(item) {
   `;
 }
 
+function renderFooter() {
+  const year = new Date().getFullYear();
+  return `
+    <footer class="site-footer" id="site-footer">
+      <div class="footer-inner">
+        <div class="footer-brand-col">
+          <a href="#" class="brand" id="footer-brand-home" aria-label="Cutout Home">
+            ${ICONS.brand}
+            <span>Cutout</span>
+          </a>
+          <p class="footer-tagline">
+            Precision background removal that runs privately right in your browser — no sign-up required, no watermarks, and no server uploads.
+          </p>
+          <div class="footer-badge">
+            ${ICONS.shield}
+            <span>Zero uploads · Processed on your device</span>
+          </div>
+        </div>
+
+        <div>
+          <h3 class="footer-col-title">Capabilities</h3>
+          <ul class="footer-list">
+            <li>Input: PNG, JPG, WebP</li>
+            <li>Export: PNG, WebP, JPG</li>
+            <li>Custom backdrops &amp; studio shadows</li>
+            <li>Paste anywhere with Ctrl / ⌘ + V</li>
+          </ul>
+        </div>
+
+        <div>
+          <h3 class="footer-col-title">Information</h3>
+          <ul class="footer-list">
+            <li>
+              <button type="button" class="footer-link" id="footer-link-how" data-open-modal="how-it-works">
+                How It Works
+              </button>
+            </li>
+            <li>
+              <button type="button" class="footer-link" id="footer-link-devices" data-open-modal="devices">
+                Supported Devices &amp; Formats
+              </button>
+            </li>
+            <li>
+              <button type="button" class="footer-link" id="footer-link-privacy" data-open-modal="privacy">
+                Privacy Policy
+              </button>
+            </li>
+            <li>
+              <button type="button" class="footer-link" id="footer-link-terms" data-open-modal="terms">
+                Terms of Use
+              </button>
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="footer-bottom">
+        <span>© ${year} Cutout. All rights reserved.</span>
+        <span>Your photos remain on your device and are never uploaded or stored.</span>
+      </div>
+    </footer>
+  `;
+}
+
+function renderModal() {
+  if (!state.activeModal || !INFO_MODALS[state.activeModal]) return '';
+  const modal = INFO_MODALS[state.activeModal];
+  return `
+    <div class="modal-backdrop" id="info-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="info-modal-title">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h2 class="modal-title" id="info-modal-title">${modal.title}</h2>
+          <button type="button" class="modal-close" id="info-modal-close" aria-label="Close dialog">
+            ${ICONS.close}
+          </button>
+        </div>
+        <div class="modal-body">
+          ${modal.paragraphs.map((p) => `<p>${p}</p>`).join('')}
+        </div>
+      </div>
+    </div>
+  `;
+}
+
 function render() {
   const activeItem = getActiveItem();
 
@@ -847,9 +1009,9 @@ function render() {
           </a>
 
           <div class="topbar-right">
-            <div class="privacy-tag" title="All AI segmentation runs locally in your browser">
+            <div class="privacy-tag" title="All background removal runs privately in your browser">
               ${ICONS.shield}
-              <span>On-device AI · Private</span>
+              <span>100% Private</span>
             </div>
             ${
               activeItem
@@ -866,6 +1028,9 @@ function render() {
       <main class="main-content">
         ${activeItem ? renderStudio(activeItem) : renderLanding()}
       </main>
+
+      ${renderFooter()}
+      ${renderModal()}
 
       <div class="global-drop-overlay" id="global-drop-overlay" aria-hidden="true">
         <div class="global-drop-box">
@@ -892,12 +1057,19 @@ function render() {
 
   bindEvents();
 
-  if (activeItem && activeItem.cutoutImg && state.viewMode !== 'original') {
-    paintStageCanvas();
-    if (state.viewMode === 'compare') {
-      updateSplitVisuals();
-      attachSplitSliderEvents();
+  if (activeItem) {
+    fitStageFrame();
+    observeStageViewport();
+    if (activeItem.cutoutImg && state.viewMode !== 'original') {
+      paintStageCanvas();
+      if (state.viewMode === 'compare') {
+        updateSplitVisuals();
+        attachSplitSliderEvents();
+      }
     }
+  } else if (stageResizeObserver) {
+    stageResizeObserver.disconnect();
+    stageResizeObserver = null;
   }
 }
 
@@ -907,14 +1079,18 @@ function bindEvents() {
 
   const openMainPicker = () => mainFileInput?.click();
 
-  document.getElementById('brand-home')?.addEventListener('click', (e) => {
+  const goHome = (e) => {
     e.preventDefault();
     if (state.activeId && !state.processing) {
       state.activeId = null;
       state.error = null;
       render();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     }
-  });
+  };
+
+  document.getElementById('brand-home')?.addEventListener('click', goHome);
+  document.getElementById('footer-brand-home')?.addEventListener('click', goHome);
 
   document.getElementById('btn-topbar-new')?.addEventListener('click', openMainPicker);
   document.getElementById('btn-choose-file')?.addEventListener('click', openMainPicker);
@@ -939,11 +1115,11 @@ function bindEvents() {
     e.target.value = '';
   });
 
-  // Sample buttons
-  document.querySelectorAll('[data-sample-id]').forEach((btn) => {
+  // Starter image buttons
+  document.querySelectorAll('[data-starter-id]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const sample = SAMPLES.find((s) => s.id === btn.dataset.sampleId);
-      if (sample) processSource(sample.src, sample.filename);
+      const photo = STARTER_IMAGES.find((s) => s.id === btn.dataset.starterId);
+      if (photo) processSource(photo.src, photo.filename);
     });
   });
 
@@ -1038,9 +1214,29 @@ function bindEvents() {
 
   document.getElementById('btn-download')?.addEventListener('click', handleDownload);
   document.getElementById('btn-copy')?.addEventListener('click', handleCopyCutout);
+
+  // Footer info modals
+  document.querySelectorAll('[data-open-modal]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.activeModal = btn.dataset.openModal;
+      render();
+    });
+  });
+
+  document.getElementById('info-modal-close')?.addEventListener('click', () => {
+    state.activeModal = null;
+    render();
+  });
+
+  document.getElementById('info-modal-backdrop')?.addEventListener('click', (e) => {
+    if (e.target.id === 'info-modal-backdrop') {
+      state.activeModal = null;
+      render();
+    }
+  });
 }
 
-// Global Drag & Drop + Clipboard Paste
+// Global Drag & Drop + Clipboard Paste + Escape Key
 function initGlobalListeners() {
   window.addEventListener('dragenter', (e) => {
     if (!e.dataTransfer?.types?.includes('Files')) return;
@@ -1088,6 +1284,13 @@ function initGlobalListeners() {
           return;
         }
       }
+    }
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && state.activeModal) {
+      state.activeModal = null;
+      render();
     }
   });
 }

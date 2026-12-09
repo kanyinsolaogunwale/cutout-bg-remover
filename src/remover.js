@@ -5,19 +5,19 @@ export const QUALITY_PRESETS = {
     id: 'fast',
     label: 'Fast',
     model: 'isnet_quint8',
-    note: 'Lightweight (~40 MB). Best for phones and quick cutouts.',
+    note: 'Quick turnaround — ideal for mobile devices and everyday edits.',
   },
   balanced: {
     id: 'balanced',
     label: 'Balanced',
     model: 'isnet_fp16',
-    note: 'Recommended (~80 MB). Crisp edges with fast inference.',
+    note: 'Best balance of speed and crisp edge precision.',
   },
   high: {
     id: 'high',
     label: 'High',
     model: 'isnet',
-    note: 'Full precision (~160 MB). Finest hair, fur, and detail.',
+    note: 'Maximum precision for fine hair, fur, and intricate outlines.',
   },
 };
 
@@ -31,8 +31,8 @@ export function getRecommendedQuality() {
 const MAX_INPUT_DIMENSION = 3072;
 
 /**
- * Normalizes and optionally downscales extremely large smartphone camera photos
- * so mobile browsers never run out of canvas/WASM memory.
+ * Normalizes and safely caps oversized camera photos so mobile browsers
+ * remain fast and stable without losing visual sharpness.
  */
 async function prepareImageBlob(source) {
   const blob = source instanceof Blob ? source : await (await fetch(source)).blob();
@@ -80,7 +80,7 @@ export async function runBackgroundRemoval(source, { quality = 'balanced', onPro
 
   onProgress?.({
     stage: 'Preparing image…',
-    subtext: 'Running locally on your device',
+    subtext: 'Processing privately on your device',
     percent: 4,
   });
 
@@ -115,15 +115,15 @@ export async function runBackgroundRemoval(source, { quality = 'balanced', onPro
         }
         const ratio = expected > 0 ? loaded / expected : 0;
         report(
-          'Downloading AI model…',
-          'Cached in your browser for instant reuse',
+          'Loading cutout engine…',
+          'Stored locally for faster future edits',
           8 + ratio * 54
         );
       } else if (key.startsWith('compute:inference')) {
         const ratio = total > 0 ? current / total : 0.5;
-        report('Removing background…', 'Segmenting subject & refining edges', 66 + ratio * 28);
+        report('Removing background…', 'Detecting subject and refining edges', 66 + ratio * 28);
       } else if (key.startsWith('compute:')) {
-        report('Refining cutout…', 'Compositing alpha transparency mask', 94);
+        report('Finishing cutout…', 'Preparing transparent output', 94);
       }
     },
   };
